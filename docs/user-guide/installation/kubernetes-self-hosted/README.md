@@ -1,179 +1,55 @@
 ---
 description: >-
-  Deploy RunWhen Local  and the self-hosted Runner and integrate them with a
-  RunWhen Workspace.
+  Install a workspace remote runner and register it with a RunWhen workspace.
 ---
 
 # Kubernetes Self-Hosted Runner (Connected)
 
-{% hint style="info" %}
-This installation method is for for users of the [RunWhen Platform](https://docs.runwhen.com) running in a hybrid deployment model.
-{% endhint %}
+Use the dedicated `runner` Helm chart to execute tasks inside your Kubernetes cluster. The combined `runwhen-local` chart is deprecated for runner installations. Standalone [RunWhen Local with Docker](../local-docker.md) and [MCP discovery](../../features/mcp-server.md) remain supported.
 
-<figure><img src="../../.gitbook/assets/flow (2).png" alt=""><figcaption></figcaption></figure>
+## Register a Remote Runner
 
-## Create a RunWhen Platform Workspace
+1. Open your RunWhen workspace and create a remote runner.
+2. Give the runner a helpful name (its location).
+3. Copy the generated registration token and install instructions. The token carries the workspace, location, and runner-control endpoint. Treat it as a credential.
 
-[![](../../.gitbook/assets/login\_create\_workspace.png)](https://app.beta.runwhen.com/?addWorkspace=true%3C)
+## Install the Runner Chart
 
-<figure><img src="../../.gitbook/assets/image (9).png" alt=""><figcaption></figcaption></figure>
+The following example pins the chart to `0.1.3`. Replace `[RUNNER_TOKEN]` with your registration token.
 
-## Install RunWhen Local with the Self-Hosted Runner
+```bash
+namespace=runwhen-runner
 
-Using a Helm manager of choice, deploy an instance of RunWhen Local with the Runner enabled:
-
-{% tabs %}
-{% tab title="Helm Installation" %}
-```
-namespace=<namespace/project name>
-workspace=<my-runwhen-workspace>
-
-helm repo add runwhen-contrib https://runwhen-contrib.github.io/helm-charts
+helm repo add runwhen https://runwhen-contrib.github.io/helm-charts
 helm repo update
-helm install runwhen-local runwhen-contrib/runwhen-local  \
-	--set workspaceName=$workspace \
-	--set runner.enabled=true \
-	-n $namespace
-```
-{% endtab %}
-
-{% tab title="Helm Installation with Proxies" %}
-```
-namespace=<namespace/project name>
-workspace=<my-runwhen-workspace>
-
-helm repo add runwhen-contrib https://runwhen-contrib.github.io/helm-charts
-helm repo update
-helm install runwhen-local runwhen-contrib/runwhen-local  \
-	--set workspaceName=$workspace \
-	--set proxy.enabled=true \
-	--set proxy.httpProxy=<proxy> \
-	--set proxy.httpsProxy=<proxy> \
-	--set proxy.noProxy: 127.0.0.1,localhost,$(KUBERNETES_SERVICE_HOST),pushgateway \
-	--set proxyCA.key=<ca.crt> \
-	--set proxyCA.secretName: <secretname> \
-	--set runner.runEnvironment.proxy.noProxy=127.0.0.1,localhost,$(KUBERNETES_SERVICE_HOST),pushgateway \
-	--set grafana-agent.agent.mounts.extra[1].mountPath=/etc/ssl/certs/proxy-ca.crt \
-	--set grafana-agent.agent.mounts.extra[1].name=proxy-ca-volume \
-	--set grafana-agent.agent.mounts.extra[1].readOnly=true \
-	--set grafana-agent.agent.mounts.extra[1].subPath=proxy-ca.crt \
-	--set grafana-agent.controller.volumes.extra[1].name=proxy-ca-volume \
-	--set grafana-agent.controller.volumes.extra[1].secret.items[0].key=ca.crt \
-	--set grafana-agent.controller.volumes.extra[1].secret.items[0].path=proxy-ca.crt \
-	--set grafana-agent.controller.volumes.extra[1].secret.secretName=<proxy-tls-secret> \
-	--set runner.enabled=true \
-	-n $namespace
-```
-{% endtab %}
-
-{% tab title="Helm Installation in OpenShift" %}
-```
-namespace=<namespace/project name>
-workspace=<my-runwhen-workspace>
-
-helm repo add runwhen-contrib https://runwhen-contrib.github.io/helm-charts
-helm repo update
-helm install runwhen-local runwhen-contrib/runwhen-local  \
-	--set workspaceName=$workspace \
-	--set runwhenLocal.workspaceInfo.configMap.data.custom.kubernetes_distribution_binary=oc \
-	--set runner.enabled=true \
-	-n $namespace
+kubectl create namespace "$namespace"
+kubectl create secret generic runwhen-runner-runner-registration-token \
+  --from-literal=token="[RUNNER_TOKEN]" -n "$namespace"
+helm upgrade --install runwhen-runner runwhen/runner \
+  --version 0.1.3 --namespace "$namespace"
 ```
 
-{% hint style="warning" %}
-If you are installing into OpenShift with a restricted user account, the following command is necessary in order to permit RunWhen Local to discover resources in it's own project.
+The chart derives `RUNNER_RESOURCE_PREFIX` from the release name. Release `runwhen-runner` uses prefix `runwhen-runner-`, so its registration Secret is `runwhen-runner-runner-registration-token` with key `token`. Changing the release name requires a matching Secret prefix. Neither `workspaceName` nor `runner.locationName` is a chart value; registration supplies that identity.
 
-```
-oc adm policy add-role-to-user view system:serviceaccount:$namespace:runwhen-local -n $namespace
-```
-{% endhint %}
-{% endtab %}
-{% endtabs %}
+The chart deploys a runner and OpenTelemetry collector. The runner creates executor pods as tasks arrive. Image versions and registry access must match your platform; use the versions supplied by your platform operator.
 
-{% hint style="info" %}
-With the helm deployment settings above. the kubeconfig created to discover and interact with your cluster resources is stored on your cluster locally. It is never sent to the RunWhen Platform. By default, the service account is given cluster view permissions, but can easily be substituted with a custom kubeconfig. See [Generating Service Accounts and Kubeconfigs ](https://docs.runwhen.com/public/runwhen-platform/guides/kubernetes-environments/generating-service-accounts-and-kubeconfigs)for more details.
-{% endhint %}
+### Proxies and OpenShift
 
-Please see [this link](https://github.com/runwhen-contrib/helm-charts/blob/main/charts/runwhen-local/values.yaml) for the runner specific helm chart values. Also see [workspaceinfo-customization.md](../../configuration/workspaceinfo-customization.md "mention") for details on customizing the discovery process, including the discovery of resources outside from Azure, AWS, or GCP.
+Use a values file for proxy and security settings and add `--values runner-values.yaml` to the install command. See the [pinned runner chart values](https://github.com/runwhen-contrib/helm-charts/blob/runner-0.1.3/charts/runner/values.yaml) for `proxy`, `proxyCA`, `registryOverride`, service-account, and security-context settings. Apply the same values on subsequent upgrades.
 
-The Runner installation consists of 3 or more pods:
+For OpenShift, use `oc` to create the project and registration Secret, then install the same chart in that project. Have your cluster administrator review the chart's RBAC and security contexts against the cluster's policies. The dedicated runner chart does not need a workspace-builder discovery role.
 
-* runner (the main control point for communicating with the RunWhen Platform)
-* metrics pods (used for sending SLI and Task metric data to the RunWhen Platform)
-  * grafana-agent
-  * pushgateway
-* Additional pods (with a UUID naming convention) that are created and removed as needed. These pods execute the SLI and Taslk CodeBundles as instructed from the RunWhen platform.
+## Verify Connectivity
 
-### Register the Self-Hosted Runner with the RunWhen Platform
-
-* From the workspace creation wizard, select **Register a Runner** (alternatively, if the wizard is gone, this can be performed from Configuration -> Workspace -> Admin Tools)
-* Select a helpful and unique name for your the self-hosted runner (often referred to as a **location**)
-* Apply the secret into the namespace and the `runner` pod will pick it up and begin the registration process
-
-<figure><img src="../../.gitbook/assets/image (10).png" alt=""><figcaption></figcaption></figure>
-
-```
-kubectl create secret generic runner-registration-token --from-literal=token="[TOKEN]" -n $namespace
+```bash
+kubectl get pods -n runwhen-runner
+kubectl logs -n runwhen-runner -l app.kubernetes.io/component=runner --tail=50
 ```
 
-## Run Discovery & Upload Results
+Confirm the runner appears connected in the workspace. Executor pods appear when work arrives; no workspace-builder pod is expected.
 
-* From the workspace creation wizard, select **Generate Upload Configuration** (alternatively, if the wizard is gone, this can be performed from Configuration -> Workspace -> Admin Tools)
+## Configure Discovery Separately
 
-{% tabs %}
-{% tab title="From the CLI" %}
-* Create a secret in the namespace with the contents of uploadInfo.yaml (ensure to update the file name accordingly)
+Installing the runner chart does not configure discovery or upload workspace content. Set up discovery connections and credentials in your platform workspace, or use standalone RunWhen Local and [upload generated content](../../features/upload-to-runwhen-platform.md).
 
-```
-kubectl create secret generic uploadinfo --from-file=uploadInfo.yaml="[DOWNLOADED FILE]" -n $namespace
-```
-
-* Upgrade Helm to use this secret and enable upload
-
-{% hint style="warning" %}
-Ensure to keep all of your previously modified values, or merge in the following settings into the values.yaml file
-{% endhint %}
-
-```
-helm install runwhen-local runwhen-contrib/runwhen-local  \
-	--set workspaceName=$workspace \
-	--set runner.enabled=true \
-	--set runwhenLocal.uploadInfo.secretProvided.enabled=true \
-	--set runwhenLocal.uploadInfo.secretProvided.secretName=uploadinfo \
-	--set runwhenLocal.uploadInfo.secretProvided.secretKey=uploadInfo.yaml \
-	--set runwhenLocal.uploadInfo.secretProvided.secretPath=uploadInfo.yaml \
-	--set runwhenLocal.autoRun.uploadEnabled=true \
-	-n $namespace
-```
-
-The built-in [config reloader](../../configuration/config-reload.md) watches the
-`uploadinfo` Secret (and other mounted ConfigMaps/Secrets) and restarts the
-workspace-builder pod automatically when they change.
-
-{% endtab %}
-{% endtabs %}
-
-
-
-### Visit the Workspace Map in the RunWhen Platform
-
-* Once the content has uploaded, the Workspace Map will begin to render
-* All self-hosted runner pods should be functioning, and new pods should start up - each of these pods running pre-configured tasks from the auto-generated map
-
-<figure><img src="../../.gitbook/assets/image (12).png" alt=""><figcaption></figcaption></figure>
-
-### What Happens Next?
-
-It may take a little time for the new workspace to index all of the tasks and objects that were created:
-
-<figure><img src="../../.gitbook/assets/image (14).png" alt="" width="375"><figcaption></figcaption></figure>
-
-While this is taking place, we suggest:
-
-* Add team members to your workspace
-
-<figure><img src="../../.gitbook/assets/image (19).png" alt=""><figcaption></figcaption></figure>
-
-* Check out the [interactive tutorials](https://docs.runwhen.com/public/runwhen-platform/tutorials) to learn more about interacting with the [Map](https://docs.runwhen.com/public/runwhen-platform/feature-overview/maps), [Digital Assistants](https://docs.runwhen.com/public/runwhen-platform/terms-and-concepts#digital-assistant)[,](https://docs.runwhen.com/public/runwhen-platform/feature-overview/digital-assistants) and[ RunSessions](https://docs.runwhen.com/public/runwhen-platform/feature-overview/runsessions)
-
-<figure><img src="../../.gitbook/assets/image (18).png" alt=""><figcaption></figcaption></figure>
+For the full platform walkthrough, see the [remote-runner installation guide](https://docs.runwhen.com/docs/install/saas-private-runner/).
