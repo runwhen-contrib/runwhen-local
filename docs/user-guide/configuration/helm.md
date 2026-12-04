@@ -1,5 +1,7 @@
 # Helm Configuration
 
+> **Runner chart deprecation:** The combined `runwhen-local` chart is deprecated for runner installations. Connected users should install the dedicated `runner` chart using the [connected runner guide](../installation/kubernetes-self-hosted/README.md). The discovery settings below describe standalone RunWhen Local. Docker/MCP remains supported. The standalone Kubernetes guidance is retained while ongoing chart support is reviewed.
+
 ## Helm Chart Details
 
 RunWhen Contrib Repository URL: [https://runwhen-contrib.github.io/helm-charts](https://runwhen-contrib.github.io/helm-charts)

@@ -202,30 +202,29 @@ and the full tool/prompt catalog.
 
 ## Connected mode (RunWhen Platform via Helm)
 
-To run the generated Skills in production — scheduled, behind RBAC, with
-managed secrets and audit — deploy RunWhen Local into your cluster with
-the **Runner enabled** and connect it to a
-[RunWhen Platform](https://www.runwhen.com) workspace:
+To execute Skills in your cluster, install a **workspace remote runner** and register it with your [RunWhen Platform](https://www.runwhen.com) workspace. Use the dedicated `runner` chart; the combined `runwhen-local` runner chart is deprecated. Standalone RunWhen Local discovery and MCP remain supported.
+
+Create a runner in the workspace and copy its registration token. The token supplies the workspace, runner location, and runner-control endpoint.
 
 ```bash
-namespace=<namespace/project name>
-workspace=<my-runwhen-workspace>
+namespace=runwhen-runner
 
-helm repo add runwhen-contrib https://runwhen-contrib.github.io/helm-charts
+helm repo add runwhen https://runwhen-contrib.github.io/helm-charts
 helm repo update
-helm install runwhen-local runwhen-contrib/runwhen-local \
-  --set workspaceName=$workspace \
-  --set runner.enabled=true \
-  -n $namespace
+kubectl create namespace "$namespace"
+kubectl create secret generic runwhen-runner-runner-registration-token \
+  --from-literal=token="[RUNNER_TOKEN]" -n "$namespace"
+helm upgrade --install runwhen-runner runwhen/runner \
+  --version 0.1.3 --namespace "$namespace"
 ```
 
-This is the same discovery output as standalone mode, wired into the
-Platform so a team can run those Skills safely. Full walkthrough
-(workspace creation, proxies, OpenShift, chart values):
+The release name determines the resource prefix: `runwhen-runner` uses `runwhen-runner-`. If you change the release name, use the matching prefix for the registration Secret (key `token`). The chart does not accept `workspaceName` or `runner.locationName` as identity settings.
+
+The runner chart installs execution and telemetry components. Configure discovery connections separately in the platform, or continue using standalone discovery and [upload generated workspace content](docs/user-guide/features/upload-to-runwhen-platform.md). It does not deploy the RunWhen Local workspace builder.
 
 - [Kubernetes Self-Hosted Runner (Connected)](docs/user-guide/installation/kubernetes-self-hosted/README.md)
-- [Helm chart values](https://github.com/runwhen-contrib/helm-charts/blob/main/charts/runwhen-local/values.yaml)
-- [Upload a generated workspace to the Platform](docs/user-guide/features/upload-to-runwhen-platform.md)
+- [Pinned runner chart values](https://github.com/runwhen-contrib/helm-charts/blob/runner-0.1.3/charts/runner/values.yaml)
+- [Remote-runner installation guide](https://docs.runwhen.com/docs/install/saas-private-runner/)
 
 The RunWhen Platform turns local discovery into a *managed* production
 runtime:

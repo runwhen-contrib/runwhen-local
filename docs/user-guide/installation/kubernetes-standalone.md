@@ -25,7 +25,7 @@ As we also host this in Kubernetes for the purposes of an online demo, this docu
 {% tabs %}
 {% tab title="Helm Installation " %}
 {% hint style="info" %}
-RunWhen Local requires access to a kubeconfig in order to perform resource discovery across Kubernetes clusters. When installing with Helm, RunWhen Local _can automatically discover it's local cluster by default_. To discover additional clusters, a separate kubeconfig secret is required. Please see [helm-configuration.md](../configuration/helm-configuration.md "mention")for additional information.\
+RunWhen Local requires access to a kubeconfig in order to perform resource discovery across Kubernetes clusters. When installing with Helm, RunWhen Local _can automatically discover it's local cluster by default_. To discover additional clusters, a separate kubeconfig secret is required. Please see [Helm configuration](../configuration/helm.md) for additional information.\
 \
 For additional resources on creating a long-lived service account and Kubeconfig, please see [**Generating Service Accounts and Kubeconfigs**](https://docs.runwhen.com/public/runwhen-platform/guides/kubernetes-environments/generating-service-accounts-and-kubeconfigs).
 {% endhint %}
@@ -33,7 +33,7 @@ For additional resources on creating a long-lived service account and Kubeconfig
 **Installing the RunWhen Local Helm Chart**
 
 {% hint style="warning" %}
-If you are interested in deploying the RunWhen Platform Self Hosted Runner, please see the[kubernetes\_self\_hosted\_runner](kubernetes\_self\_hosted\_runner/ "mention") for additional Helm values.
+If you are interested in deploying the RunWhen Platform Self Hosted Runner, please see the [connected runner guide](kubernetes-self-hosted/README.md) for the dedicated runner chart and registration instructions.
 {% endhint %}
 
 <pre><code># Customize the namespace name and path to kubeconfig as desired
